@@ -48,6 +48,8 @@ def get_gaussian_kernel(ks):
     k = b[:, np.newaxis] * b[np.newaxis, :]
     return k
 
+mask_kernel = get_gaussian_kernel(0.005)
+
 def poly2patch(poly2d, closed=False, alpha=1., color=None):
     moves = {'L': mPath.LINETO, 'C': mPath.CURVE4}
     points = [p[:2] for p in poly2d]
@@ -134,7 +136,7 @@ def generate_label(arg):
         X = np.array(fig.canvas.renderer._renderer)
         plt.close(fig)
 
-        X = np.array(X[:, :, 3] != 0, dtype=np.float)
+        X = np.array(X[:, :, :3] != np.array([255, 255, 255]), dtype=np.float).sum(2)
         x, y = np.where(X == 1)
 
         X = signal.fftconvolve(X, kernel, mode='same')
@@ -161,7 +163,7 @@ def main(args):
 
     pool = Pool()
     task_args = [(l, image_path, outdir, kernel) for l in labels]
-    #task_args = task_args[: 2]
+    # task_args = task_args[: 2]
     for _ in tqdm(pool.imap_unordered(generate_label, task_args), total=len(task_args)):
         pass # just for tqdm print
     pool.close()
