@@ -17,8 +17,8 @@ def main(args, commit_id):
                     comment=args.comment, disabled=(not args.track))
 
     # Data
-    data = load_cityscapes(args.data_root, args.image_size,
-                           args.batch_size, args.num_workers, args.cuda)
+    data = load_bddlane(args.data_root, args.image_size,
+                        args.batch_size, args.num_workers, args.cuda)
 
     # Model
     model = Model(num_classes=(len(train_labels.keys())))

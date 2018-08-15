@@ -1,3 +1,4 @@
+import numpy as np
 from tqdm import tqdm
 
 class Trainer:
@@ -84,7 +85,6 @@ class Trainer:
             self.logger.comet.log_metric("loss", loss, step)
 
             total_loss += float(loss)
-            total_cm   += cm
 
             if train:
                 self.train_step += 1
