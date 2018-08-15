@@ -26,5 +26,7 @@ def load_bddlane(data_root, image_size, batch_size, num_workers, cuda):
 
     return train_loader, val_loader, class_map
 
-__all__ = ["load_bddlane"]
+train_labels = class_map
+
+__all__ = ["load_bddlane", "train_labels"]
 
