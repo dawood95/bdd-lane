@@ -137,7 +137,7 @@ def generate_label(arg):
         plt.close(fig)
 
         X = np.array(X[:, :, :3] != np.array([255, 255, 255]), dtype=np.float).sum(2)
-        x, y = np.where(X == 1)
+        x, y = np.where(X > 0)
 
         X = signal.fftconvolve(X, kernel, mode='same')
         target_img[class_id][X > target_img[class_id]] = X[X > target_img[class_id]]
@@ -161,7 +161,7 @@ def main(args):
     kernel = get_gaussian_kernel(args.kernel_size)
     outdir = Path(args.outdir)
 
-    pool = Pool()
+    pool = Pool(args.num_proc)
     task_args = [(l, image_path, outdir, kernel) for l in labels]
     # task_args = task_args[: 2]
     for _ in tqdm(pool.imap_unordered(generate_label, task_args), total=len(task_args)):
@@ -175,6 +175,7 @@ if __name__ == "__main__":
     parser.add_argument('--data-root', type=str, required=True)
     parser.add_argument('--data-type', type=str, default='train')
     parser.add_argument('--outdir', type=str, default='./')
+    parser.add_argument('--num-proc', type=int, default=4)
     parser.add_argument('--kernel-size', type=float, default=0.05)
     args = parser.parse_args()
     main(args)
