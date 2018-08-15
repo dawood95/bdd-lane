@@ -86,14 +86,19 @@ class Trainer:
 
             total_loss += float(loss)
 
+            del img, label, preds, loss, _
+
             if train:
                 self.train_step += 1
+                if self.train_step % 4000:
+                    break
             else:
                 self.val_step += 1
 
-            del img, label, preds, loss, _
-
-        total_loss /= len(data_loader)
+        if train:
+            total_loss /= 4000
+        else:
+            total_loss /= len(data_loader)
 
         t = "Train" if train else "Val"
         print("%s : loss = [%.2f]"%(t, total_loss))

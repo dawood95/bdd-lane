@@ -81,8 +81,8 @@ class Linknet(nn.Module):
         # remove avgpool and fc
         self.base = base
         up_sample = [False, False, False, True, True]
-        base_channels = [512, 256, 128, 64, 32]
-        self.residual_idx = [5, 4, 3, 2, 1]
+        base_channels = [512, 256, 128, 64]
+        self.residual_idx = [5, 4, 3, 2]
 
         self.lateral = nn.ModuleList([])
         self.decoder = nn.ModuleList([])
@@ -122,7 +122,6 @@ class Linknet(nn.Module):
             Conv2d(num_feat, num_classes, 1)
         )
 
-        self.softmax = nn.LogSoftmax(dim=1)
         self.smart_add = True
 
     def _add(self, x, y):
@@ -150,7 +149,6 @@ class Linknet(nn.Module):
             x = d(x)
 
             _x = self.classifier(x)
-            _x = self.softmax(_x)
             preds.append(_x)
 
         return preds
