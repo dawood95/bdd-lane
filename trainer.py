@@ -90,13 +90,13 @@ class Trainer:
 
             if train:
                 self.train_step += 1
-                if self.train_step % 4000 == 0 and self.train_step > 0:
+                if self.train_step % 2000 == 0 and self.train_step > 0:
                     break
             else:
                 self.val_step += 1
 
         if train:
-            total_loss /= 4000
+            total_loss /= 2000
         else:
             total_loss /= len(data_loader)
 
