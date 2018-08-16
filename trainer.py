@@ -53,8 +53,10 @@ class Trainer:
     def step(self, data_loader, train):
         if train:
             self.model.train()
+            num_iter = 30000 // data_loader.batch_size
         else:
             self.model.eval()
+            num_iter = len(data_loader)
 
         if self.cuda:
             calc_loss = self.model.module.calc_loss
@@ -65,8 +67,10 @@ class Trainer:
 
         total_loss = 0
 
-        for img, label, _ in tqdm(data_loader):
+        data_gen = data_loader.__iter__()
+        for _ in tqdm(range(num_iter)):
 
+            img, label, _ = next(data_gen)
             if self.cuda:
                 img   = img.cuda(non_blocking=True)
                 label = label.cuda(non_blocking=True)
@@ -90,15 +94,10 @@ class Trainer:
 
             if train:
                 self.train_step += 1
-                if self.train_step % 2000 == 0 and self.train_step > 0:
-                    break
             else:
                 self.val_step += 1
 
-        if train:
-            total_loss /= 2000
-        else:
-            total_loss /= len(data_loader)
+        total_loss /= num_iter
 
         t = "Train" if train else "Val"
         print("%s : loss = [%.2f]"%(t, total_loss))

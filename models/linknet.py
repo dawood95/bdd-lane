@@ -129,7 +129,7 @@ class Linknet(nn.Module):
         if (x.numel() > y.numel()):
             x, y = y, x
         _, _, h, w = y.size()
-        x = F.upsample(x, size=(h, w), mode='bilinear')
+        x = F.upsample(x, size=(h, w), mode='bilinear', align_corners=True)
         return x + y
 
     def forward(self, x):
