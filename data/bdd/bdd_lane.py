@@ -59,6 +59,8 @@ class BDDLane(data.Dataset):
                 x, y = np.array(inst_arr.get(k)).T
                 instances[-1].append((x, y))
 
+        label.close()
+        
         img = self.image_transforms(img)
         heatmap = torch.Tensor(heatmap)
 
