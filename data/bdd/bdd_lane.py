@@ -30,7 +30,8 @@ class BDDLane(data.Dataset):
         image_dir = Path(root_dir) / 'images' / '100k' / dtype
 
         images = sorted(list(image_dir.glob('**/*.jpg')))
-        labels = sorted(list(label_dir.glob('**/*.h5')))
+        labels = sorted(list(label_dir.glob('**/*.png')))
+        insts  = sorted(list(label_dir.glob('**/*.t')))
 
         norm_mean = [0.485, 0.456, 0.406]
         norm_std  = [0.229, 0.224, 0.225]
@@ -46,21 +47,25 @@ class BDDLane(data.Dataset):
         self.image_transforms = image_transforms
 
     def __getitem__(self, idx):
+        from torch.nn import functional as F
         img   = Image.open(self.images[idx]).convert('RGB')
-        label = h5py.File(self.labels[idx], 'r')
+        label = np.array(Image.open(self.labels[idx]))
 
-        heatmap = np.array(label.get('heatmap'))
+        h, w = label.shape
+        heatmap = torch.zeros((NUM_CLASSES, h, w))
+        for i in range(NUM_CLASSES):
+            heatmap[i] = torch.Tensor(np.array(label == i+1, dtype=np.float32))
+
         instances = []
-
+        '''
         for i in range(NUM_CLASSES):
             instances.append([])
             inst_arr = label.get('instances').get(str(i))
             for k in inst_arr.keys():
                 x, y = np.array(inst_arr.get(k)).T
                 instances[-1].append((x, y))
+        '''
 
-        label.close()
-        
         img = self.image_transforms(img)
         heatmap = torch.Tensor(heatmap)
 

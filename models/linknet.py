@@ -1,9 +1,17 @@
 import math
+import torch
+import numpy as np
 from torch import nn
 from torch.nn import functional as F
-
 from .cconv import AddCoordinates
 from .drn import drn_d_22
+
+def get_gaussian_kernel(ks):
+    t = np.linspace(-10, 10, 30)
+    b = np.exp(-ks *(t**2))
+    b = b / np.trapz(b)
+    k = b[:, np.newaxis] * b[np.newaxis, :]
+    return k
 
 class Conv2d(nn.Module):
     def __init__(self, *args):
@@ -124,6 +132,12 @@ class Linknet(nn.Module):
 
         self.smart_add = True
 
+        KERNEL = torch.Tensor(get_gaussian_kernel(0.03))
+        KERNEL = KERNEL.unsqueeze(0).unsqueeze(0)
+        KERNEL = KERNEL.expand(self.num_classes, self.num_classes, -1, -1)
+
+        self.kernel = KERNEL
+
     def _add(self, x, y):
         if not self.smart_add: return x + y
         if (x.numel() > y.numel()):
@@ -154,7 +168,9 @@ class Linknet(nn.Module):
         return preds
 
     @staticmethod
-    def calc_loss(preds, label):
+    def calc_loss(preds, label, kernel):
+        label = F.conv2d(label, kernel)
+
         loss = 0
         loss_factor = 1
         for pred in reversed(preds):

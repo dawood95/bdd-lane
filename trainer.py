@@ -61,9 +61,11 @@ class Trainer:
         if self.cuda:
             calc_loss = self.model.module.calc_loss
             num_classes = self.model.module.num_classes
+            kernel = self.model.module.kernel.cuda()
         else:
             calc_loss = self.model.calc_loss
             num_classes = self.model.num_classes
+            kernel = self.model.kernel
 
         total_loss = 0
 
@@ -76,7 +78,7 @@ class Trainer:
                 label = label.cuda(non_blocking=True)
 
             preds = self.model(img)
-            loss  = calc_loss(preds, label)
+            loss  = calc_loss(preds, label, kernel)
 
             if train:
                 self.optim.zero_grad()

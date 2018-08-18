@@ -1,10 +1,10 @@
 import json
-import h5py
+import torch
 import numpy as np
 from PIL import Image
 from pathlib import Path
 from tqdm import tqdm
-from scipy import signal
+from scipy import signal, misc
 from matplotlib import pyplot as plt
 from matplotlib import patches as mPatches
 from matplotlib.path import Path as mPath
@@ -116,7 +116,7 @@ def generate_label(arg):
             combined_lanes[lane['id']] = ((cat, style), [])
         combined_lanes[lane['id']][1].append(lane['poly2d'])
 
-    target_img = np.zeros((NUM_CLASSES, h, w), dtype=np.float)
+    target_img = np.zeros((h, w), dtype=np.uint8)
     instances = [[] for _ in range(NUM_CLASSES)]
 
     dpi = 512
@@ -139,17 +139,13 @@ def generate_label(arg):
         X = np.array(X[:, :, :3] != np.array([255, 255, 255]), dtype=np.float).sum(2)
         x, y = np.where(X > 0)
 
-        X = signal.fftconvolve(X, kernel, mode='same')
-        target_img[class_id][X > target_img[class_id]] = X[X > target_img[class_id]]
+        X = X > 0
+        # X = signal.fftconvolve(X, kernel, mode='same')
+        target_img[X] = class_id + 1
         instances[class_id].append(np.vstack((x, y)).swapaxes(0, 1))
 
-    hf = h5py.File((outdir / (label['name']+'.h5')).as_posix(), 'w')
-    hf.create_dataset('heatmap', data=target_img, compression='gzip')
-    for i in range(NUM_CLASSES):
-        gr = hf.create_group('instances/'+str(i))
-        for j, inst in enumerate(instances[i]):
-            gr.create_dataset(str(j), data=inst, compression='gzip')
-    hf.close()
+    misc.imsave((outdir / (label['name']+'.png')).as_posix(), target_img)
+    torch.save(instances, (outdir / (label['name']+'.t')).as_posix())
 
 def main(args):
 
