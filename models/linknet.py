@@ -134,7 +134,7 @@ class Linknet(nn.Module):
 
         KERNEL = torch.Tensor(get_gaussian_kernel(0.03))
         KERNEL = KERNEL.unsqueeze(0).unsqueeze(0)
-        KERNEL = KERNEL.expand(self.num_classes, self.num_classes, -1, -1)
+        KERNEL = KERNEL.expand(self.num_classes, 1, -1, -1)
 
         self.kernel = KERNEL
 
@@ -169,7 +169,7 @@ class Linknet(nn.Module):
 
     @staticmethod
     def calc_loss(preds, label, kernel):
-        label = F.conv2d(label, kernel)
+        label = F.conv2d(label, kernel, groups=kernel.shape[0])
 
         loss = 0
         loss_factor = 1
