@@ -1,0 +1,98 @@
+import json
+import torch
+import numpy as np
+
+from skimage import io, img_as_float32
+from skimage.transform import resize
+
+from pathlib import Path
+from torch.utils.data import Dataset
+
+class CurveLanes(Dataset):
+
+    '''
+    sample_thresh: distance in px between two consecutive lane points
+    '''
+    def __init__(self, data_dir, sample_thresh=20, augment=False):
+        self.data_dir = Path(data_dir)
+        self.data = list((self.data_dir / "images").glob("**/*.jpg"))
+        self.augment  = augment
+        self.sample_thresh = sample_thresh
+
+    def __getitem__(self, idx):
+
+        # Parse image and label paths
+        image_path = self.data[idx]
+        image_name = image_path.name.split('.')[0]
+        label_path = self.data_dir / "labels" / (image_name + '.lines.json')
+
+        # Load image
+        img = io.imread(image_path)
+        img = img_as_float32(img)
+
+        # Make sure the img is 1440x2560
+        # TODO: Is this a reasonable thing to do? Is there a better way?
+        h, w, _ = img.shape
+        rescale_factor = np.array([2560 / w, 1440 / h])
+        img = resize(img, (1440, 2560), anti_aliasing=True)
+
+        # Load label
+        with open(label_path) as F:
+            label = json.load(F)
+
+        # Parse label and get array of lanes pts
+        lanes = []
+        for line in label['Lines']:
+            line = [np.array([float(l['x']), float(l['y'])]) for l in line]
+            line = [l * rescale_factor for l in line]
+            lane = []
+
+            # Interpolate points between given labels for uniform lane points
+            start = line[0]
+            for pt in line[1:]:
+                # add start point to the lane list
+                lane.append(start)
+
+                # find unit vector between the two given points
+                v = pt - start
+                v_norm = np.linalg.norm(v)
+                u = v / v_norm
+
+                # sample points between the two points
+                while v_norm > self.sample_thresh:
+                    start = start + self.sample_thresh*u
+                    lane.append(start)
+                    v_norm = np.linalg.norm(pt - start)
+                start = pt
+
+            lane.append(start)
+            lanes.append(lane)
+
+        # Convert to torch tensor
+        img = img.transpose((2, 0, 1))
+        img = torch.from_numpy(img).float()
+
+        # Convert each lane pt array to tensor
+        lanes = [torch.Tensor(l).float() for l in lanes]
+
+        return img, lanes
+
+    def __len__(self):
+        return len(self.data)
+
+    @staticmethod
+    def collate_fn(batch):
+        img_list, lane_list = list(zip(*batch))
+
+        # [img, ] -> tensor(imgs)
+        imgs = torch.cat([x.unsqueeze(0) for x in img_list], 0)
+
+        # [lanes,] -> tensor(lanes)
+        batch_size = len(imgs)
+        num_lanes = max([len(l) for l in lane_list])
+        num_lane_pts = max([max(len(l) for l in lane) for lane in lane_list])
+
+        print(batch_size, num_lanes, num_lane_pts)
+        lanes = []
+
+        return imgs
