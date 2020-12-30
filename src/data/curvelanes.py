@@ -5,6 +5,9 @@ import numpy as np
 from skimage import io, img_as_float32
 from skimage.transform import resize
 
+import imgaug.augmenters as iaa
+from imgaug.augmentables import LineString, LineStringsOnImage
+
 from pathlib import Path
 from torch.utils.data import Dataset
 
@@ -13,11 +16,25 @@ class CurveLanes(Dataset):
     '''
     sample_thresh: distance in px between two consecutive lane points
     '''
-    def __init__(self, data_dir, sample_thresh=20, augment=False):
+    def __init__(self, data_dir, sample_thresh=20, image_height=1440, augment=False):
+
+        super().__init__()
+
         self.data_dir = Path(data_dir)
         self.data = list((self.data_dir / "images").glob("**/*.jpg"))
-        self.augment  = augment
+        self.augment = augment
         self.sample_thresh = sample_thresh
+
+        self.imgaug_seq = iaa.Sequential([
+            # convert to 360 x 640 image
+            iaa.Resize({"height": image_height, "width": "keep-aspect-ratio"}),
+            iaa.Fliplr(0.5),
+            iaa.Sometimes(0.3, iaa.Affine(scale=(0.75, 1.25))),
+            iaa.Sometimes(0.3, iaa.Affine(translate_percent={
+                "x": (-0.2, 0.2), "y": (-0.2, 0.2)
+            })),
+            iaa.Sometimes(0.5, iaa.Rotate((-30, 30))),
+        ])
 
     def __getitem__(self, idx):
 
@@ -68,20 +85,33 @@ class CurveLanes(Dataset):
             lane.append(start)
             lanes.append(lane)
 
+        # Convert lanes to a imgaug line string object
+        lanes = LineStringsOnImage.from_xy_arrays(lanes, img.shape)
+
+        if self.augment:
+            img, lanes = self.imgaug_seq(image=img, line_strings=lanes)
+
         # Convert to torch tensor
         img = img.transpose((2, 0, 1))
-        img = torch.from_numpy(img).float()
+        img = torch.from_numpy(img.copy()).float()
 
         # Convert each lane pt array to tensor
+        lanes = lanes.to_xy_arrays()
         lanes = [torch.Tensor(l).float() for l in lanes]
 
         return img, lanes
 
     def __len__(self):
+
         return len(self.data)
 
+    '''
+    We need to collate manually since each datapoint returns variable number of
+    lanes with variable number of pts
+    '''
     @staticmethod
     def collate_fn(batch):
+
         img_list, lane_list = list(zip(*batch))
 
         # [img, ] -> tensor(imgs)
@@ -92,7 +122,11 @@ class CurveLanes(Dataset):
         num_lanes = max([len(l) for l in lane_list])
         num_lane_pts = max([max(len(l) for l in lane) for lane in lane_list])
 
-        print(batch_size, num_lanes, num_lane_pts)
-        lanes = []
+        # [B, # lanes, # pts, (x, y, mask)]
+        lanes = torch.zeros((batch_size, num_lanes, num_lane_pts, 3))
+        for b, batch_lanes in enumerate(lane_list):
+            for l, _lane in enumerate(batch_lanes):
+                lanes[b, l, :len(_lane), :2] = _lane
+                lanes[b, l, :len(_lane), 2]  = 1
 
-        return imgs
+        return imgs, lanes
