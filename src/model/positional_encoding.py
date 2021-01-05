@@ -44,7 +44,7 @@ class PositionalEncoding2D(nn.Module):
         self.encoding[:, start:end:2, :, :] = sin_emb_y.unsqueeze(2)
         self.encoding[:, start+1:end:2, :, :] = cos_emb_y.unsqueeze(2)
 
-        self.encoding.type(tensor_type)
+        self.encoding = self.encoding.type(tensor_type)
 
     def forward(self, x):
 

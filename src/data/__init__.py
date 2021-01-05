@@ -12,10 +12,10 @@ class CurveLanesDataModule(pl.LightningDataModule):
     '''
     def __init__(self, data_root, batch_size=1, image_height=1440, num_workers=0):
 
-        super().__init()
+        super().__init__()
 
         self.train_dir = Path(data_root) / 'train'
-        self.val_dir   = Path(data_root) / 'val'
+        self.val_dir   = Path(data_root) / 'valid'
         self.test_dir  = Path(data_root) / 'test'
 
         self.image_height = image_height

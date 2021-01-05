@@ -1,8 +1,8 @@
 import torch
 
 from torch import nn
-from torch.nn import functional as F
 from torchvision.models import resnet
+
 from .positional_encoding import PositionalEncoding2D
 
 '''
@@ -38,24 +38,30 @@ class LSTR(nn.Module):
         self.encoder = nn.TransformerEncoder(
             nn.TransformerEncoderLayer(encoder_dim, encoder_num_head,
                                        encoder_ffdim, encoder_dropout),
-            num_layers=2
+            num_layers=3
         )
 
         # Decoder
         self.decoder = nn.TransformerDecoder(
             nn.TransformerDecoderLayer(decoder_dim, decoder_num_head,
                                        decoder_ffdim, decoder_dropout),
-            num_layers=4
+            num_layers=3
         )
 
         # Decoder Tokens
         decoder_tokens = torch.zeros(num_lanes, decoder_dim)
-        self.register_buffer("lane_tokens", decoder_tokens)
+        self.register_parameter("lane_tokens", nn.Parameter(decoder_tokens))
 
         # Classifier
         # NOTE: A little different from the paper
-        # emb -> [k', m', n', b', f, phi, start_y, end_y, confidence]
-        self.classifier = nn.Linear(decoder_dim, 9)
+        # emb -> [k'', m'', n', b'', f'', start_y, end_y, confidence]
+        self.classifier = nn.Sequential(
+            nn.Linear(decoder_dim, decoder_dim),
+            nn.ReLU(),
+            nn.Linear(decoder_dim, decoder_dim),
+            nn.ReLU(),
+            nn.Linear(decoder_dim, 8)
+        )
 
     def forward(self, x):
 
@@ -74,12 +80,7 @@ class LSTR(nn.Module):
 
         x = self.classifier(x)
 
-        # limit start_y, end_y between [0, 1]
-        x[:, :, -2:] = F.sigmoid(x[:, :, -2:])
+        # limit start_y, end_y, confidence between [0, 1]
+        x[:, :, -3:] = torch.sigmoid(x[:, :, -3:])
 
         return x
-
-    @staticmethod
-    def loss(pred, label):
-
-        num_pred_lanes, b, _ = pred.shape

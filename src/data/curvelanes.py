@@ -10,6 +10,7 @@ from imgaug.augmentables import LineString, LineStringsOnImage
 
 from pathlib import Path
 from torch.utils.data import Dataset
+from torchvision.transforms import Normalize
 
 class CurveLanes(Dataset):
 
@@ -22,19 +23,26 @@ class CurveLanes(Dataset):
 
         self.data_dir = Path(data_dir)
         self.data = list((self.data_dir / "images").glob("**/*.jpg"))
-        self.augment = augment
         self.sample_thresh = sample_thresh
 
-        self.imgaug_seq = iaa.Sequential([
-            # convert to 360 x 640 image
-            iaa.Resize({"height": image_height, "width": "keep-aspect-ratio"}),
+        augmentations = [
             iaa.Fliplr(0.5),
             iaa.Sometimes(0.3, iaa.Affine(scale=(0.75, 1.25))),
             iaa.Sometimes(0.3, iaa.Affine(translate_percent={
                 "x": (-0.2, 0.2), "y": (-0.2, 0.2)
             })),
             iaa.Sometimes(0.5, iaa.Rotate((-30, 30))),
-        ])
+        ]
+
+        imgaug_seq = [iaa.Resize({
+            "height": image_height, "width": "keep-aspect-ratio"
+        }),]
+
+        if augment: imgaug_seq += augmentations
+
+        self.imgaug_seq = iaa.Sequential(imgaug_seq)
+        self.normalize  = Normalize(mean=[0.485, 0.456, 0.406],
+                                    std=[0.229, 0.224, 0.225])
 
     def __getitem__(self, idx):
 
@@ -88,16 +96,23 @@ class CurveLanes(Dataset):
         # Convert lanes to a imgaug line string object
         lanes = LineStringsOnImage.from_xy_arrays(lanes, img.shape)
 
-        if self.augment:
-            img, lanes = self.imgaug_seq(image=img, line_strings=lanes)
+        # Augment image and lanes
+        img, lanes = self.imgaug_seq(image=img, line_strings=lanes)
 
         # Convert to torch tensor
         img = img.transpose((2, 0, 1))
         img = torch.from_numpy(img.copy()).float()
 
+        # Normalize with imagenet statistic, since pretrained base network
+        img = self.normalize(img)
+
         # Convert each lane pt array to tensor
         lanes = lanes.to_xy_arrays()
         lanes = [torch.Tensor(l).float() for l in lanes]
+
+        # Normalize lanes between 0 - 1
+        _, h, w = img.shape
+        lanes = [l/torch.Tensor([w, h]) for l in lanes]
 
         return img, lanes
 
