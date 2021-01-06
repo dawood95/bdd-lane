@@ -41,8 +41,6 @@ class CurveLanes(Dataset):
         if augment: imgaug_seq += augmentations
 
         self.imgaug_seq = iaa.Sequential(imgaug_seq)
-        self.normalize  = Normalize(mean=[0.485, 0.456, 0.406],
-                                    std=[0.229, 0.224, 0.225])
 
     def __getitem__(self, idx):
 
@@ -102,9 +100,6 @@ class CurveLanes(Dataset):
         # Convert to torch tensor
         img = img.transpose((2, 0, 1))
         img = torch.from_numpy(img.copy()).float()
-
-        # Normalize with imagenet statistic, since pretrained base network
-        img = self.normalize(img)
 
         # Convert each lane pt array to tensor
         lanes = lanes.to_xy_arrays()

@@ -195,6 +195,7 @@ if __name__ == "__main__":
     trainer = pl.Trainer(
         accelerator=accelerator, gpus=num_gpus,
         terminate_on_nan=True, benchmark=True,
+        limit_train_batches=2000, limit_val_batches=2000
     )
 
     trainer.fit(lt_module, datamodule=data_module)

@@ -2,6 +2,7 @@ import torch
 
 from torch import nn
 from torchvision.models import resnet
+from torchvision.transforms import Normalize
 
 from .positional_encoding import PositionalEncoding2D
 
@@ -30,6 +31,9 @@ class LSTR(nn.Module):
             base.conv1, base.bn1, base.relu, base.maxpool,
             base.layer1, base.layer2, base.layer3, base_ff
         )
+
+        self.normalize  = Normalize(mean=[0.485, 0.456, 0.406],
+                                    std=[0.229, 0.224, 0.225])
 
         # 2D positional embedding
         self.pos_enc = PositionalEncoding2D(encoder_dim)
@@ -65,6 +69,7 @@ class LSTR(nn.Module):
 
     def forward(self, x):
 
+        x = self.normalize(x)
         x = self.backbone(x)
         x = self.pos_enc(x)
 
