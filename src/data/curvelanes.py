@@ -2,6 +2,7 @@ import json
 import torch
 import numpy as np
 
+from PIL import Image
 from skimage import io, img_as_float32
 from skimage.transform import resize
 
@@ -50,15 +51,18 @@ class CurveLanes(Dataset):
         label_path = self.data_dir / "labels" / (image_name + '.lines.json')
 
         # Load image
-        img = io.imread(image_path)
-        img = img_as_float32(img)
+        img = Image.open(image_path)
 
         # Make sure the img is 1440x2560
         # TODO: Is this a reasonable thing to do? Is there a better way?
-        h, w, _ = img.shape
+        w, h = img.width, img.height
         rescale_factor = np.array([2560 / w, 1440 / h])
-        img = resize(img, (1440, 2560), anti_aliasing=True)
+        if w != 2560 or h != 1440:
+            img = img.resize((2560, 1440))
 
+        # Convert to float + div by 255
+        img = img_as_float32(img)
+        
         # Load label
         with open(label_path) as F:
             label = json.load(F)
@@ -92,7 +96,7 @@ class CurveLanes(Dataset):
             lanes.append(lane)
 
         # Convert lanes to a imgaug line string object
-        lanes = LineStringsOnImage.from_xy_arrays(lanes, img.shape)
+        lanes = LineStringsOnImage.from_xy_arrays(lanes, (h, w))
 
         # Augment image and lanes
         img, lanes = self.imgaug_seq(image=img, line_strings=lanes)

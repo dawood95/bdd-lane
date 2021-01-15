@@ -85,7 +85,8 @@ class LSTR(nn.Module):
 
         x = self.classifier(x)
 
-        # limit start_y, end_y, confidence between [0, 1]
-        x[:, :, -3:] = torch.sigmoid(x[:, :, -3:])
+        # limit start_y, end_y between [0, 1]
+        # confidence use BCE with logits, so no need for sigmoid here
+        x[:, :, -3:-1] = torch.sigmoid(x[:, :, -3:-1])
 
         return x

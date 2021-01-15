@@ -6,6 +6,7 @@ from pathlib import Path
 from torch.optim import Adam
 from torch.nn import functional as F
 from scipy.optimize import linear_sum_assignment
+from pytorch_lightning.callbacks import ModelCheckpoint
 
 from src.data import CurveLanesDataModule
 from src.model import LSTR
@@ -20,16 +21,17 @@ parser.add_argument("--backbone-pretrained", type=bool, default=True)
 parser.add_argument("--encoder-dim", type=int, default=256)
 parser.add_argument("--encoder-num-head", type=int, default=8)
 parser.add_argument("--encoder-ffdim", type=int, default=1024)
-parser.add_argument("--encoder-dropout", type=int, default=0)
+parser.add_argument("--encoder-dropout", type=int, default=0.1)
 
 parser.add_argument("--decoder-dim", type=int, default=256)
 parser.add_argument("--decoder-num-head", type=int, default=8)
 parser.add_argument("--decoder-ffdim", type=int, default=1024)
-parser.add_argument("--decoder-dropout", type=int, default=0)
+parser.add_argument("--decoder-dropout", type=int, default=0.1)
 
 parser.add_argument("--batch-size", type=int, default=8)
 parser.add_argument("--image-height", type=int, default=360)
 parser.add_argument("--lr", type=float, default=1e-4)
+parser.add_argument("--precision", type=int, choices=[16, 32], default=32)
 
 parser.add_argument("--num-workers", type=int, default=0)
 parser.add_argument("--cuda", action="store_true")
@@ -69,7 +71,7 @@ class LaneDetector(pl.LightningModule):
 
         # Calculate confidence loss assuming no lanes
         conf_tgt  = torch.zeros_like(c.T)
-        conf_loss = F.binary_cross_entropy(c.T, conf_tgt, reduction='none')
+        conf_loss = F.binary_cross_entropy_with_logits(c.T, conf_tgt, reduction='none')
 
         # Compute cost matrix
         k = k.expand(-1, -1, num_lanes, num_pts)
@@ -85,7 +87,7 @@ class LaneDetector(pl.LightningModule):
         cost *= mask
 
         num_valid_pts = mask.sum(-1)
-        cost = cost.abs().sum(-1) / (num_valid_pts + 1e-6)
+        cost = cost.abs().sum(-1) / (num_valid_pts + 1e-7)
         cost_matrix = cost.cpu().detach()
 
         # Cost -> [num_pred_lanes, batch_size, num_gt_lanes]
@@ -104,7 +106,7 @@ class LaneDetector(pl.LightningModule):
                 _hungarian_loss += cost[i, b, j]
                 _start_end_loss += F.mse_loss(s[i, b], start_y[b, j])
                 _start_end_loss += F.mse_loss(e[i, b], end_y[b, j])
-                conf_loss[b, i] = F.binary_cross_entropy(c[i, b].unsqueeze(-1),
+                conf_loss[b, i] = F.binary_cross_entropy_with_logits(c[i, b].unsqueeze(-1),
                                                          torch.Tensor([1]).type_as(c))
 
             # Normalize loss
@@ -119,7 +121,7 @@ class LaneDetector(pl.LightningModule):
         start_end_loss /= batch_size
         conf_loss = conf_loss.mean()
 
-        return hungarian_loss, start_end_loss, conf_loss
+        return hungarian_loss, start_end_loss, 0.1*conf_loss
 
     def training_step(self, batch, batch_idx):
 
@@ -151,7 +153,7 @@ class LaneDetector(pl.LightningModule):
 
         self.log('val_loss', loss, prog_bar=True, on_step=True, on_epoch=True)
 
-        return
+        return loss
 
     def test_step(self, batch, batch_idx):
 
@@ -191,11 +193,21 @@ if __name__ == "__main__":
                       args.decoder_ffdim, args.decoder_dropout)
 
     lt_module = LaneDetector(lstr_model, args.lr)
-
+    
+    checkpoint_callback = ModelCheckpoint(
+        monitor='val_loss',
+        dirpath='training_logs',
+        filename='lane-detector-{epoch:02d}',
+        save_top_k=3,
+        save_last=True,
+        mode='min',
+    )
+    
     trainer = pl.Trainer(
         accelerator=accelerator, gpus=num_gpus,
         terminate_on_nan=True, benchmark=True,
-        limit_train_batches=2000, limit_val_batches=2000
+        precision=args.precision,
+        gradient_clip_val=0.5, callbacks=[checkpoint_callback],
     )
 
     trainer.fit(lt_module, datamodule=data_module)
