@@ -10,6 +10,7 @@ from pytorch_lightning.callbacks import ModelCheckpoint
 
 from src.data import CurveLanesDataModule
 from src.model import LSTR
+from src.utils import RAdam
 
 parser = argparse.ArgumentParser()
 
@@ -31,7 +32,6 @@ parser.add_argument("--decoder-dropout", type=int, default=0.1)
 parser.add_argument("--batch-size", type=int, default=8)
 parser.add_argument("--image-height", type=int, default=360)
 parser.add_argument("--lr", type=float, default=1e-4)
-parser.add_argument("--precision", type=int, choices=[16, 32], default=32)
 
 parser.add_argument("--num-workers", type=int, default=0)
 parser.add_argument("--cuda", action="store_true")
@@ -71,7 +71,7 @@ class LaneDetector(pl.LightningModule):
 
         # Calculate confidence loss assuming no lanes
         conf_tgt  = torch.zeros_like(c.T)
-        conf_loss = F.binary_cross_entropy_with_logits(c.T, conf_tgt, reduction='none')
+        conf_loss = F.binary_cross_entropy(c.T, conf_tgt, reduction='none')
 
         # Compute cost matrix
         k = k.expand(-1, -1, num_lanes, num_pts)
@@ -87,7 +87,7 @@ class LaneDetector(pl.LightningModule):
         cost *= mask
 
         num_valid_pts = mask.sum(-1)
-        cost = cost.abs().sum(-1) / (num_valid_pts + 1e-7)
+        cost = cost.abs().sum(-1) / (num_valid_pts + 1e-6)
         cost_matrix = cost.cpu().detach()
 
         # Cost -> [num_pred_lanes, batch_size, num_gt_lanes]
@@ -106,7 +106,7 @@ class LaneDetector(pl.LightningModule):
                 _hungarian_loss += cost[i, b, j]
                 _start_end_loss += F.mse_loss(s[i, b], start_y[b, j])
                 _start_end_loss += F.mse_loss(e[i, b], end_y[b, j])
-                conf_loss[b, i] = F.binary_cross_entropy_with_logits(c[i, b].unsqueeze(-1),
+                conf_loss[b, i] = F.binary_cross_entropy(c[i, b].unsqueeze(-1),
                                                          torch.Tensor([1]).type_as(c))
 
             # Normalize loss
@@ -172,7 +172,7 @@ class LaneDetector(pl.LightningModule):
         return
 
     def configure_optimizers(self):
-        return Adam(self.model.parameters(), lr=self.lr)
+        return RAdam(self.model.parameters(), lr=self.lr)
 
 if __name__ == "__main__":
 
@@ -206,7 +206,6 @@ if __name__ == "__main__":
     trainer = pl.Trainer(
         accelerator=accelerator, gpus=num_gpus,
         terminate_on_nan=True, benchmark=True,
-        precision=args.precision,
         gradient_clip_val=0.5, callbacks=[checkpoint_callback],
     )
 

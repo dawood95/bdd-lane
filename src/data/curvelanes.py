@@ -51,17 +51,16 @@ class CurveLanes(Dataset):
         label_path = self.data_dir / "labels" / (image_name + '.lines.json')
 
         # Load image
-        img = Image.open(image_path)
-
+        img = io.imread(image_path)
+        img = img_as_float32(img)
+        
         # Make sure the img is 1440x2560
         # TODO: Is this a reasonable thing to do? Is there a better way?
-        w, h = img.width, img.height
+        #w, h = img.width, img.height
+        h, w, _ = img.shape
         rescale_factor = np.array([2560 / w, 1440 / h])
         if w != 2560 or h != 1440:
-            img = img.resize((2560, 1440))
-
-        # Convert to float + div by 255
-        img = img_as_float32(img)
+            img = resize(img, (1440, 2560), anti_aliasing=True)
         
         # Load label
         with open(label_path) as F:
@@ -96,7 +95,7 @@ class CurveLanes(Dataset):
             lanes.append(lane)
 
         # Convert lanes to a imgaug line string object
-        lanes = LineStringsOnImage.from_xy_arrays(lanes, (h, w))
+        lanes = LineStringsOnImage.from_xy_arrays(lanes, img.shape)
 
         # Augment image and lanes
         img, lanes = self.imgaug_seq(image=img, line_strings=lanes)
